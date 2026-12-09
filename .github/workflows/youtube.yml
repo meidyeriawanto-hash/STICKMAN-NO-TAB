@@ -1,7 +1,7 @@
 name: Konten harian YouTube
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '0 0,3,6,9,12 * * *'   # 07, 10, 13, 16, 19 WIB
   workflow_dispatch:
 jobs:
   buat-dan-unggah:
@@ -15,7 +15,6 @@ jobs:
         run: |
           curl -fL -o suara.zip "https://github.com/meidyeriawanto-hash/STICKMAN-NO-TAB/releases/download/suara/suara-offline.zip"
           unzip -q -o suara.zip
-          ls suara-offline | head
       - run: npm install
       - run: npx playwright install --with-deps chromium
       - run: node run.mjs
@@ -23,7 +22,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          PRIVACY: ${{ vars.PRIVACY || 'private' }}
+          PRIVACY: ${{ vars.PRIVACY || 'public' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
