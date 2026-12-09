@@ -39,6 +39,20 @@ page.on('pageerror', e => note('PAGEERROR', e.message));
 await page.goto('http://localhost:8000/app.html');
 await page.waitForFunction(() => typeof oRunDay === 'function' && !!document.getElementById('oRun'));
 await page.waitForTimeout(3000);
+
+// Topik berbeda untuk tiap video: baca topik.txt, lalu pilih urutan topik sesuai nomor run GitHub
+const topik = fs.existsSync('topik.txt') ? fs.readFileSync('topik.txt', 'utf8').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('#')) : [];
+const nomor = Number(process.env.GITHUB_RUN_NUMBER) || Math.floor(Date.now() / 36e5);
+const info = await page.evaluate(([lines, n]) => {
+  localStorage.setItem('sx_topics', JSON.stringify(lines));
+  const T = gTopics().length;
+  let a = 20260101; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const p = [...Array(T).keys()]; for (let i = T - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  const k = (n - 1) % T;
+  localStorage.setItem('sx_bag', JSON.stringify(p.slice(0, k + 1)));
+  return { total: T, nomor: p[k] };
+}, [topik, nomor]);
+note(`Topik tersedia: ${info.total}, run nomor ${nomor}, memakai topik nomor ${info.nomor}`);
 await page.evaluate(([tok, ttl, priv]) => {
   document.getElementById('oUp').checked = true;
   document.getElementById('oPriv').value = priv;
@@ -47,6 +61,7 @@ await page.evaluate(([tok, ttl, priv]) => {
 }, [tj.access_token, (tj.expires_in || 3600) - 120, PRIVACY]);
 note('Mulai bekerja, privasi:', PRIVACY);
 await page.evaluate(() => oRunDay());
+note('Judul video:', await page.evaluate(() => document.getElementById('cHook').value));
 
 // 4) Periksa hasil
 const desks = await page.evaluate(() => [...document.querySelectorAll('.desk')].map(d => ({ id: d.id, cls: d.className, em: d.querySelector('em').textContent })));
