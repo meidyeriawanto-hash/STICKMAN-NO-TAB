@@ -11,6 +11,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Unduh suara offline
+        run: |
+          curl -fL -o suara.zip "https://github.com/meidyeriawanto-hash/STICKMAN-NO-TAB/releases/download/suara/suara-offline.zip"
+          unzip -q -o suara.zip
+          ls suara-offline | head
       - run: npm install
       - run: npx playwright install --with-deps chromium
       - run: node run.mjs
