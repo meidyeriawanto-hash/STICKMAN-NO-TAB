@@ -1,31 +1,19 @@
-name: Konten harian YouTube
+name: Pengingat izin YouTube
 on:
   schedule:
-    - cron: '0 0,3,6,9,12 * * *'   # 07, 10, 13, 16, 19 WIB
+    - cron: '0 12 * * 6'   # tiap Sabtu 19.00 WIB
   workflow_dispatch:
+permissions:
+  issues: write
 jobs:
-  buat-dan-unggah:
+  ingatkan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Unduh suara offline
-        run: |
-          curl -fL -o suara.zip "https://github.com/meidyeriawanto-hash/STICKMAN-NO-TAB/releases/download/suara/suara-offline.zip"
-          unzip -q -o suara.zip
-      - run: npm install
-      - run: npx playwright install --with-deps chromium
-      - run: node run.mjs
+      - name: Buat pengingat
         env:
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          PRIVACY: ${{ vars.PRIVACY || 'public' }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: log
-          path: hasil/log.txt
-          retention-days: 3
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue create \
+            --title "Perbarui izin YouTube (berlaku 7 hari)" \
+            --body "@meidyeriawanto-hash saatnya memperbarui izin YouTube supaya video harian tidak gagal. 1) Buka developers.google.com/oauthplayground. 2) Authorize APIs, lalu Exchange authorization code for tokens, dan salin Refresh token. 3) Di repositori ini buka Settings > Secrets and variables > Actions, lalu ganti isi secret YT_REFRESH_TOKEN dengan token baru. Setelah selesai, tutup catatan ini."
