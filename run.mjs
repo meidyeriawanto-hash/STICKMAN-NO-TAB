@@ -36,29 +36,52 @@ const srv = http.createServer((q, s) => {
 const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const page = await (await br.newContext({ viewport: { width: 1280, height: 1000 } })).newPage();
 page.on('pageerror', e => note('PAGEERROR', e.message));
+const { FIGUR_A, FIGUR_B } = process.env;
+if (FIGUR_A || FIGUR_B) await page.addInitScript(([a, b]) => { localStorage.setItem('stk_fig', JSON.stringify([{ st: 0, sp: 1, v: a || 'pria2' }, { st: 0, sp: 1, v: b || 'wanita1' }])); }, [FIGUR_A, FIGUR_B]);
 await page.goto('http://localhost:8000/app.html');
 await page.waitForFunction(() => typeof oRunDay === 'function' && !!document.getElementById('oRun'));
 await page.waitForTimeout(3000);
 
 // Topik berbeda untuk tiap video: baca topik.txt, lalu pilih urutan topik sesuai nomor run GitHub
-const topik = fs.existsSync('topik.txt') ? fs.readFileSync('topik.txt', 'utf8').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('#')) : [];
-const nomor = Number(process.env.GITHUB_RUN_NUMBER) || Math.floor(Date.now() / 36e5);
-const info = await page.evaluate(([lines, n]) => {
+const berkasTopik = process.env.TOPIK_FILE || 'topik.txt', hanyaFile = process.env.TOPIK_ONLY === '1';
+const topik = fs.existsSync(berkasTopik) ? fs.readFileSync(berkasTopik, 'utf8').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('#')) : [];
+const urut = process.env.TOPIK_URUT === '1', mulai = process.env.TOPIK_MULAI || '';
+let nomor = Number(process.env.GITHUB_RUN_NUMBER) || Math.floor(Date.now() / 36e5);
+if (urut && /^\d{4}-\d{2}-\d{2}$/.test(mulai)) {   // serial berurutan: episode ke-N = hari ke-N sejak tanggal mulai (WIB)
+  const w = new Date(Date.now() + 7 * 36e5);
+  nomor = Math.round((Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()) - Date.parse(mulai + 'T00:00:00Z')) / 864e5) + 1;
+}
+const info = await page.evaluate(([lines, n, only, seri]) => {
   localStorage.setItem('sx_topics', JSON.stringify(lines));
   const T = gTopics().length;
   let a = 20260101; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const p = [...Array(T).keys()]; for (let i = T - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-  const k = (n - 1) % T;
-  localStorage.setItem('sx_bag', JSON.stringify(p.slice(0, k + 1)));
-  return { total: T, nomor: p[k] };
-}, [topik, nomor]);
-note(`Topik tersedia: ${info.total}, run nomor ${nomor}, memakai topik nomor ${info.nomor}`);
+  const base = T - lines.length, all = seri ? [...Array(T).keys()] : p, pool = only && lines.length ? all.filter(i => i >= base) : all;
+  const k = (((n - 1) % pool.length) + pool.length) % pool.length;
+  localStorage.setItem('sx_bag', JSON.stringify(pool.slice(0, k + 1)));
+  return { total: pool.length, nomor: pool[k] };
+}, [topik, nomor, hanyaFile, urut]);
+note(`Topik tersedia: ${info.total}, urutan ke-${nomor}, memakai topik nomor ${info.nomor}`);
 await page.evaluate(([tok, ttl, priv]) => {
   document.getElementById('oUp').checked = true;
   document.getElementById('oPriv').value = priv;
   oTok = { v: tok, exp: Date.now() + ttl * 1000 };
   audioInit();
 }, [tj.access_token, (tj.expires_in || 3600) - 120, PRIVACY]);
+
+// Suara cloud (opsional): ElevenLabs atau OpenAI, dengan suara tetap per figur
+const { AI_PROVIDER, AI_KEY, VOICE_A, VOICE_B } = process.env;
+if (AI_PROVIDER && AI_KEY) {
+  await page.evaluate(async ([prov, key, a, b]) => {
+    document.getElementById('aiProv').value = prov; aiProvUI();
+    document.getElementById('aiKey').value = key;
+    if (prov === 'eleven') await aiLoadVoices();
+    const setv = (sel, v) => { if (!sel || !v) return; if (![...sel.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); } sel.value = v; };
+    setv(document.getElementById('aiVoice'), a);
+    setv(document.getElementById('aiVoiceB'), b);
+  }, [AI_PROVIDER, AI_KEY, VOICE_A, VOICE_B]);
+  note('Suara cloud dipakai:', AI_PROVIDER);
+}
 note('Mulai bekerja, privasi:', PRIVACY);
 await page.evaluate(() => oRunDay());
 note('Judul video:', await page.evaluate(() => document.getElementById('cHook').value));
