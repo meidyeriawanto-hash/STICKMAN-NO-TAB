@@ -1,19 +1,41 @@
-name: Pengingat izin YouTube
+name: Konten harian YouTube
 on:
   schedule:
-    - cron: '0 12 * * 6'   # tiap Sabtu 19.00 WIB
+    - cron: '0 0,3,6,9,12 * * *'   # 5 video per hari: 07, 10, 13, 16, 19 WIB
   workflow_dispatch:
-permissions:
-  issues: write
 jobs:
-  ingatkan:
+  buat-dan-unggah:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Buat pengingat
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Unduh suara offline
         run: |
-          gh issue create \
-            --title "Perbarui izin YouTube (berlaku 7 hari)" \
-            --body "@meidyeriawanto-hash saatnya memperbarui izin YouTube supaya video harian tidak gagal. 1) Buka developers.google.com/oauthplayground. 2) Authorize APIs, lalu Exchange authorization code for tokens, dan salin Refresh token. 3) Di repositori ini buka Settings > Secrets and variables > Actions, lalu ganti isi secret YT_REFRESH_TOKEN dengan token baru. Setelah selesai, tutup catatan ini."
+          curl -fL -o suara.zip "https://github.com/${{ github.repository }}/releases/download/suara/suara-offline.zip"
+          unzip -q -o suara.zip
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: node run.mjs
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          PRIVACY: ${{ vars.PRIVACY || 'public' }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          AI_KEY: ${{ secrets.AI_KEY }}
+          VOICE_A: ${{ vars.VOICE_A }}
+          VOICE_B: ${{ vars.VOICE_B }}
+          FIGUR_A: ${{ vars.FIGUR_A }}
+          FIGUR_B: ${{ vars.FIGUR_B }}
+          TOPIK_FILE: ${{ vars.TOPIK_FILE }}
+          TOPIK_ONLY: ${{ vars.TOPIK_ONLY }}
+          TOPIK_URUT: ${{ vars.TOPIK_URUT }}
+          TOPIK_MULAI: ${{ vars.TOPIK_MULAI }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log
+          path: hasil/log.txt
+          retention-days: 3
